@@ -1,4 +1,5 @@
-VENV=venv
+VENV=venv314
+PY_VERSION=3.14
 
 .PHONY: help test lint install ingest run
 
@@ -29,7 +30,7 @@ check:
 	$(VENV)\Scripts\pytest.exe
 
 venv:
-	@if not exist $(VENV) py -m venv $(VENV)
+	@if not exist $(VENV) pymanager exec -V:$(PY_VERSION) -m venv $(VENV)
 
 install: venv
 	$(VENV)\Scripts\python.exe -m pip install --upgrade pip

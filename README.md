@@ -8,7 +8,7 @@
 
 ![Status](https://img.shields.io/badge/status-planejamento-blue)
 ![Arquitetura](https://img.shields.io/badge/arquitetura-medallion-c9a227)
-![Python](https://img.shields.io/badge/Python-3.15.2-3776AB)
+![Python](https://img.shields.io/badge/Python-3.14.10-3776AB)
 ![Spark](https://img.shields.io/badge/PySpark-processamento-E25A1C)
 ![Airflow](https://img.shields.io/badge/Airflow-orquestração-017CEE)
 ![Docker](https://img.shields.io/badge/Docker-ambiente-2496ED)
@@ -713,7 +713,7 @@ Os comandos abaixo representam a interface pretendida e serão implementados ao 
 
 - Git;
 - Docker e Docker Compose;
-- Python 3.12 para desenvolvimento local, sujeito à compatibilidade final da stack;
+- Python 3.14.10 para desenvolvimento local, sujeito à compatibilidade final da stack;
 - Java compatível com a versão escolhida do Spark, quando necessário;
 - CPU, memória e armazenamento suficientes para os containers locais.
 
