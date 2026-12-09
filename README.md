@@ -6,7 +6,7 @@
 
 [github.com/Gusta101/lyon-mobility-pipeline](https://github.com/Gusta101/lyon-mobility-pipeline)
 
-![Status](https://img.shields.io/badge/status-planejamento-blue)
+![Status](<https://img.shields.io/badge/status-em andamento-blue>)
 ![Arquitetura](https://img.shields.io/badge/arquitetura-medallion-c9a227)
 ![Python](https://img.shields.io/badge/Python-3.14.10-3776AB)
 ![Spark](https://img.shields.io/badge/PySpark-processamento-E25A1C)
@@ -803,92 +803,296 @@ Políticas de backup, restauração, perda de volumes, reconstrução das camada
 
 ## 17. Roadmap local
 
-### Fase 0: documentação e desenho
+Este roadmap deve ser seguido em ordem. Cada fase contém um objetivo, passos sequenciais, verificações, critério de conclusão e a próxima fase liberada. Uma fase só deve ser considerada concluída quando todos os itens obrigatórios e o respectivo gate de saída estiverem atendidos.
 
-- Escolher o dataset.
-- Definir arquitetura local-first.
-- Definir estrutura inicial do repositório.
-- Criar README inicial.
-- Registrar contratos e hipóteses iniciais.
-- Criar backlog em GitHub Issues.
+### Legenda de status
 
-### Fase 1: ingestão Python
+- `[x]` Implementado e coberto pelo estado atual do código.
+- `[~]` Parcialmente implementado ou precisa de correção/complemento.
+- `[ ]` Ainda não implementado.
+- **Gate de saída:** condição obrigatória para avançar.
 
-- Descobrir feeds pelo `gbfs.json`.
-- Implementar cliente HTTP com timeout e retries controlados.
-- Armazenar amostras locais autorizadas.
-- Adicionar metadados, checksum e logs.
-- Criar testes unitários e de contrato.
+---
 
-### Fase 2: Data Lake local
+### Fase 0: alinhar documentação, ambiente e contratos básicos
 
-- Configurar MinIO com Docker Compose.
-- Criar bucket e prefixos das camadas.
-- Gravar snapshots na Bronze.
-- Implementar convenção de caminhos e `run_id`.
-- Validar persistência após reinicialização dos containers.
+**Objetivo:** garantir que o projeto tenha uma base reproduzível e que a documentação descreva o que realmente existe.
 
-### Fase 3: Silver
+1. `[x]` Definir a fonte Dott Lyon e o endpoint de descoberta GBFS.
+2. `[x]` Definir a arquitetura local-first e as responsabilidades de Bronze, Silver e Gold.
+3. `[x]` Criar a estrutura inicial do repositório, o pacote `dott_pipeline`, testes e Makefile.
+4. `[x]` Corrigir divergências entre documentação e código.
+5. `[ ]` Fixar dependências e versões compatíveis em `requirements.txt` ou nas dependências do `pyproject.toml`.
+6. `[ ]` Criar ou revisar `.env.example` com valores fictícios e documentar a variável `DOTT_GBFS_DISCOVERY_URL`.
+7. `[ ]` Criar `docs/data-contracts.md` com o contrato mínimo do discovery, dos feeds e da metadata Bronze.
+8. `[ ]` Criar o backlog no GitHub Issues, com uma issue por fase e subtarefas equivalentes aos passos deste roadmap.
 
-- Fazer profiling dos feeds.
-- Definir schemas explícitos.
-- Criar jobs PySpark.
-- Gravar Parquet particionado.
-- Criar Quarantine e regras de qualidade.
-- Implementar reconciliação com a Bronze.
+**Verificações:**
 
-### Fase 4: Gold
+```bash
+make install
+make check
+```
 
-- Definir perguntas analíticas.
-- Definir produtos de dados após profiling.
-- Criar modelo dimensional ou data marts quando aplicável.
-- Implementar agregações Spark SQL.
-- Criar dicionário de dados.
-- Implementar publicação somente após Gold Quality Gate.
+**Gate de saída:** ambiente criado do zero, pacote importável, lint, typecheck e testes passando; README, caminhos, nomes e versões sem contradições conhecidas.
 
-### Fase 5: Airflow
+---
 
-- Criar DAG ponta a ponta.
-- Configurar banco de metadados local.
-- Adicionar retries, parâmetros, backfill e logs.
-- Registrar métricas de auditoria.
-- Testar falhas e reprocessamento.
-- Documentar o disparo dos jobs Python e PySpark.
+### Fase 1: concluir e endurecer a ingestão Bronze local
 
-### Fase 6: consumo local e CI
+**Objetivo:** executar uma coleta completa e confiável em disco local antes de introduzir MinIO, Spark ou Airflow.
 
-- Definir o acesso do DuckDB aos arquivos Gold.
-- Criar views no DuckDB.
-- Implementar atualização segura das views.
-- Conectar Power BI Desktop ou cliente SQL gratuito.
-- Configurar GitHub Actions.
-- Automatizar lint e testes.
+1. `[x]` Descobrir feeds dinamicamente pelo `gbfs.json`.
+2. `[x]` Usar um único `run_id` para o catálogo e todos os feeds da mesma execução.
+3. `[x]` Validar a estrutura mínima do discovery, de cada referência de feed e do payload retornado.
+4. `[x]` Gerar metadata com horários UTC, status HTTP, content type, tamanho, checksum, contagem e versão da pipeline.
+5. `[x]` Persistir `payload.json` e `metadata.json` em caminho particionado por feed, data de ingestão e `run_id`.
+6. `[~]` Completar o cliente HTTP:
+    - tratar `HTTPError`, JSON inválido e content type inesperado com erros próprios e mensagens úteis;
+    - adicionar retry apenas para falhas transitórias, como timeout, conexão, HTTP 429 e HTTP 5xx;
+    - aplicar backoff exponencial com limite de tentativas;
+    - não repetir indefinidamente erros 4xx não transitórios.
+7. `[ ]` Preservar, quando tecnicamente possível, o corpo recebido antes da validação de conteúdo, separando “captura” de “aceitação para processamento”.
+8. `[ ]` Implementar logging estruturado contendo pelo menos `run_id`, `feed_name`, URL, etapa, duração e status.
+9. `[ ]` Tornar a ingestão testável como fluxo completo, movendo a lógica principal para uma função parametrizável, sem depender diretamente de variáveis globais.
+10. `[ ]` Adicionar testes para:
+    - JSON inválido;
+    - content type incorreto;
+    - HTTP 429, 500 e 404;
+    - retry e esgotamento das tentativas;
+    - descoberta sem feeds ou com lista inválida;
+    - execução completa com múltiplos feeds simulados;
+    - falha em um feed sem perda da rastreabilidade da execução.
+11. `[ ]` Executar uma ingestão real controlada e registrar quais feeds foram encontrados, seus schemas, volumes aproximados, TTL e timestamps.
 
-### Fase 7: observabilidade e contratos
+**Verificações:**
 
-- Persistir Audit e Quality Metrics.
-- Completar contratos de dados.
-- Implementar tratamento de schema evolution.
-- Definir alertas locais.
-- Documentar status de publicação das views.
+```bash
+make check
+make ingest
+```
 
-### Fase 8: maturidade operacional
+Após `make ingest`, verificar para cada feed coletado:
 
-- Definir políticas de retenção.
-- Implementar limpeza controlada da Quarantine.
-- Testar recuperação e replay.
-- Documentar backup e restauração.
-- Criar troubleshooting e runbook operacional.
-- Automatizar o setup local.
+- existência de `payload.json` e `metadata.json`;
+- mesmo `run_id` em toda a execução;
+- checksum compatível com o payload;
+- ausência de sobrescrita de execuções anteriores;
+- logs suficientes para explicar sucesso ou falha de cada endpoint.
 
-### Fase 9: otimização e releases
+**Gate de saída:** uma execução completa produz snapshots auditáveis de todos os feeds válidos; falhas HTTP, JSON e contrato são previsíveis, testadas e não deixam resultados silenciosamente incompletos.
 
-- Avaliar particionamento após profiling.
-- Otimizar arquivos Parquet.
-- Implementar compactação de arquivos pequenos quando necessária.
-- Ajustar recursos locais de Spark e containers.
-- Publicar releases e changelog.
-- Criar dashboard opcional após estabilização da pipeline.
+---
+
+### Fase 2: migrar a Bronze para MinIO e criar o Data Lake local
+
+**Objetivo:** persistir Bronze, Quarantine e Audit em object storage S3-compatible sem acoplar a ingestão ao filesystem.
+
+1. `[ ]` Criar `infrastructure/docker/docker-compose.yml` inicialmente apenas com MinIO e seu volume persistente.
+2. `[ ]` Criar uma rotina idempotente para o bucket `datalake` e os prefixos lógicos `bronze/`, `silver/`, `gold/`, `quarantine/` e `audit/`.
+3. `[ ]` Criar uma interface de storage comum e duas implementações:
+    - filesystem, útil para testes unitários;
+    - MinIO/S3, usada no ambiente integrado.
+4. `[ ]` Configurar endpoint, bucket e credenciais exclusivamente por variáveis de ambiente.
+5. `[ ]` Adaptar `save_snapshot` para persistir no backend configurado sem alterar o contrato de `payload.json` e `metadata.json`.
+6. `[ ]` Definir comportamento de tentativa repetida:
+    - não sobrescrever objetos Bronze existentes;
+    - reconhecer colisão de chave;
+    - comparar checksum quando necessário;
+    - registrar o resultado na auditoria.
+7. `[ ]` Implementar leitura do objeto gravado e validação pós-escrita.
+8. `[ ]` Criar testes de integração com MinIO para escrita, leitura, listagem, colisão e credenciais inválidas.
+9. `[ ]` Reiniciar os containers e comprovar que os objetos permanecem disponíveis.
+10. `[ ]` Documentar acesso pelo host e pela rede do Docker, incluindo a diferença entre os endpoints utilizados em cada contexto.
+
+**Verificações:**
+
+```bash
+docker compose -f infrastructure/docker/docker-compose.yml up -d
+make check
+make ingest
+```
+
+Executar também um teste de persistência: ingerir, reiniciar o MinIO sem remover volumes e confirmar que os objetos e checksums permanecem iguais.
+
+**Gate de saída:** a ingestão escreve e relê snapshots no MinIO; execuções anteriores não são sobrescritas; os dados sobrevivem à reinicialização dos containers; testes de integração passam.
+
+---
+
+### Fase 3: modelar e implementar a Silver
+
+**Objetivo:** converter os snapshots Bronze em entidades Parquet tipadas, rastreáveis e adequadas para análise histórica.
+
+1. `[ ]` Fazer profiling de cada feed realmente coletado e registrar:
+    - estrutura e cardinalidade;
+    - campos obrigatórios e opcionais;
+    - chaves candidatas;
+    - tipos observados;
+    - timestamps e unidade de epoch;
+    - coordenadas e domínios de valores;
+    - frequência de mudança e possíveis duplicidades.
+2. `[ ]` Selecionar as entidades Silver da primeira versão. Começar pelo menor conjunto que responda às perguntas analíticas prioritárias.
+3. `[ ]` Documentar em `docs/data-contracts.md`, para cada entidade:
+    - schema explícito;
+    - chave de negócio;
+    - chave de idempotência;
+    - campos obrigatórios;
+    - regras de transformação;
+    - estratégia de deduplicação;
+    - particionamento;
+    - regras críticas e não críticas.
+4. `[ ]` Fixar versões compatíveis de Java, Spark e PySpark e criar um teste mínimo de inicialização do Spark.
+5. `[ ]` Implementar leitura Bronze pelo Spark usando seleção explícita de objetos ou intervalo de ingestão.
+6. `[ ]` Implementar normalização, conversão UTC e colunas técnicas, incluindo pelo menos `run_id`, referência ao objeto Bronze, horário de ingestão, horário de processamento e versão de schema.
+7. `[ ]` Implementar deduplicação determinística e modo de escrita idempotente.
+8. `[ ]` Implementar Quarantine em nível de registro, contendo registro original, regra violada, motivo, `run_id`, entidade e objeto Bronze de origem.
+9. `[ ]` Gravar candidatos Silver em Parquet e validar antes da publicação definitiva.
+10. `[ ]` Implementar o Silver Quality Gate:
+    - conformidade de schema e tipos;
+    - não nulidade dos campos obrigatórios;
+    - unicidade da chave definida;
+    - regras temporais e geográficas aplicáveis;
+    - reconciliação entre lidos, válidos e rejeitados.
+11. `[ ]` Publicar a partição Silver apenas quando o gate permitir; em falha crítica, preservar a última partição válida.
+12. `[ ]` Criar testes unitários, de qualidade e integração com fixtures válidas, inválidas e duplicadas.
+13. `[ ]` Reprocessar a mesma Bronze duas vezes e comparar contagens e chaves para comprovar idempotência.
+
+**Gate de saída:** para cada entidade selecionada, `lidos = publicados + rejeitados` conforme a regra documentada; reprocessamento não duplica registros; todo registro Silver ou Quarantine aponta para sua origem Bronze.
+
+---
+
+### Fase 4: construir produtos Gold e publicação segura
+
+**Objetivo:** produzir tabelas analíticas estáveis e reconciliadas para responder perguntas de negócio definidas.
+
+1. `[ ]` Escolher de três a cinco perguntas analíticas e registrar para cada uma a métrica, granularidade, dimensões, filtros e usuário consumidor.
+2. `[ ]` Definir os primeiros produtos Gold a partir das entidades Silver existentes, evitando criar tabelas para dados ainda indisponíveis.
+3. `[ ]` Documentar grão, chave, medidas, dimensões, fórmula e periodicidade de cada produto.
+4. `[ ]` Implementar transformações Silver → Gold com Spark SQL ou DataFrames.
+5. `[ ]` Criar dimensão de tempo e outras dimensões apenas quando trouxerem uso analítico real.
+6. `[ ]` Implementar o Gold Quality Gate:
+    - unicidade no grão declarado;
+    - reconciliação com a Silver;
+    - ausência de métricas impossíveis, como contagens negativas;
+    - consistência entre totais e subdivisões;
+    - cobertura temporal esperada.
+7. `[ ]` Publicar primeiro em uma área candidata ou temporária.
+8. `[ ]` Promover para o prefixo Gold estável somente após o gate completo.
+9. `[ ]` Em falha, manter a versão Gold anteriormente publicada e registrar a tentativa rejeitada.
+10. `[ ]` Preencher `docs/data-dictionary.md` com definições, tipos, unidades e exemplos válidos.
+11. `[ ]` Criar testes com cálculos manuais pequenos para validar as principais agregações.
+
+**Gate de saída:** cada produto Gold responde a uma pergunta documentada, possui grão e fórmula explícitos, reconcilia com a Silver e não substitui uma versão válida quando a nova execução falha.
+
+---
+
+### Fase 5: criar a camada de consumo no DuckDB
+
+**Objetivo:** estabelecer um contrato SQL estável sobre os arquivos Gold publicados.
+
+1. `[ ]` Decidir e documentar se o DuckDB acessará o MinIO diretamente via compatibilidade S3 ou por sincronização local controlada.
+2. `[ ]` Criar um arquivo de catálogo DuckDB persistente, caso essa estratégia seja adotada.
+3. `[ ]` Criar uma view por produto Gold com nomes e tipos estáveis.
+4. `[ ]` Implementar refresh transacional ou estratégia equivalente para que consumidores nunca apontem para uma publicação incompleta.
+5. `[ ]` Validar contagens e métricas principais entre Parquet Gold e views.
+6. `[ ]` Testar comportamento quando o refresh falha e confirmar que a última view válida continua consultável.
+7. `[ ]` Documentar consultas de exemplo e conexão por um cliente SQL gratuito.
+8. `[ ]` Conectar o Power BI Desktop apenas como consumidor opcional, sem torná-lo requisito de funcionamento.
+
+**Gate de saída:** todas as views são consultáveis após reinicialização; seus resultados reconciliam com a Gold; uma falha de refresh não remove a última versão válida.
+
+---
+
+### Fase 6: implementar Audit, Quality Metrics e observabilidade mínima
+
+**Objetivo:** permitir explicar cada execução sem depender apenas dos logs de uma ferramenta.
+
+1. `[ ]` Definir o schema de auditoria por execução e por etapa.
+2. `[ ]` Persistir no MinIO, no mínimo:
+    - `run_id`, etapa, feed ou entidade e status;
+    - início, fim e duração;
+    - objetos de origem e destino;
+    - registros lidos, válidos, rejeitados e gravados;
+    - bytes processados;
+    - regras executadas e resultados;
+    - versão da pipeline e do schema;
+    - erro classificado, quando houver;
+    - status de publicação Gold e refresh das views.
+3. `[ ]` Unificar a emissão de métricas em uma biblioteca reutilizável pelos jobs Python e PySpark.
+4. `[ ]` Criar consultas ou relatório local para identificar última execução, falhas, rejeições, atraso da fonte e reconciliação entre camadas.
+5. `[ ]` Definir limiares iniciais de alerta com base nas medições reais, e não em valores arbitrários.
+6. `[ ]` Testar auditoria de sucesso, falha parcial, falha crítica e reprocessamento.
+
+**Gate de saída:** usando apenas Audit e os objetos persistidos, é possível reconstruir o caminho de uma execução, localizar suas entradas e saídas e explicar por que ela foi publicada ou bloqueada.
+
+---
+
+### Fase 7: orquestrar ponta a ponta com Airflow
+
+**Objetivo:** automatizar um fluxo que já funciona manualmente, sem mover lógica de transformação para a DAG.
+
+1. `[ ]` Fixar versões compatíveis de Airflow, Python e providers.
+2. `[ ]` Adicionar banco de metadados e serviços do Airflow ao Docker Compose com volumes persistentes e healthchecks.
+3. `[ ]` Escolher e documentar executor e método de disparo dos jobs Python e PySpark.
+4. `[ ]` Criar a DAG com tarefas equivalentes aos gates reais:
+    - descoberta e ingestão Bronze;
+    - validação Bronze;
+    - Bronze → Silver;
+    - Silver Quality Gate;
+    - Silver → Gold;
+    - Gold Quality Gate;
+    - refresh DuckDB;
+    - finalização da auditoria.
+5. `[ ]` Configurar dependências para impedir avanço após falha crítica.
+6. `[ ]` Configurar retries somente nas tarefas e erros transitórios apropriados.
+7. `[ ]` Adicionar parâmetros para intervalo, `run_id`, feed, entidade, modo de escrita e dry run.
+8. `[ ]` Implementar backfill e reprocessamento sem criar duplicidade.
+9. `[ ]` Garantir que a DAG transporte apenas parâmetros e referências, nunca payloads de dados por XCom.
+10. `[ ]` Criar testes de importação da DAG e testes controlados de sucesso, retry, falha de qualidade e retomada.
+11. `[ ]` Confirmar que logs do Airflow complementam, mas não substituem, Audit e Quality Metrics.
+
+**Gate de saída:** a DAG executa ponta a ponta; falhas críticas bloqueiam tarefas posteriores; retry e backfill são idempotentes; a última Gold e as views válidas permanecem disponíveis após uma execução malsucedida.
+
+---
+
+### Fase 8: consolidar Docker Compose e CI
+
+**Objetivo:** reproduzir e validar o projeto automaticamente a partir de um clone limpo.
+
+1. `[ ]` Completar o Docker Compose com MinIO, inicializador de buckets, Airflow, banco de metadados e componentes auxiliares necessários.
+2. `[ ]` Adicionar healthchecks, dependências condicionais, limites de recursos e volumes nomeados.
+3. `[ ]` Implementar `make setup`, `make up`, `make down`, `make ingest`, `make silver`, `make gold`, `make refresh-views`, `make check` e `make smoke-test`.
+4. `[ ]` Criar GitHub Actions para lint, formatação verificada, typecheck, testes unitários, contrato e qualidade com fixtures.
+5. `[ ]` Executar testes de integração no CI apenas quando forem determinísticos e tiverem serviços isolados.
+6. `[ ]` Validar importação das DAGs e arquivos Mermaid/documentação.
+7. `[ ]` Adicionar verificação para impedir commit de secrets e dados brutos não autorizados.
+8. `[ ]` Testar o procedimento completo em um clone limpo.
+
+**Gate de saída:** um novo ambiente executa setup, testes e smoke test pelas instruções documentadas; pull requests inválidas são bloqueadas pelo CI; nenhuma credencial real é necessária no repositório.
+
+---
+
+### Fase 9: maturidade operacional, recuperação e release
+
+**Objetivo:** tornar a solução recuperável, sustentável e apresentável como projeto concluído.
+
+1. `[ ]` Medir volume diário, quantidade e tamanho dos arquivos, duração dos jobs e uso de CPU/memória.
+2. `[ ]` Ajustar particionamento e compactação com base nessas medições.
+3. `[ ]` Definir retenção separada para Bronze, Silver, Gold, Quarantine, Audit e logs.
+4. `[ ]` Implementar limpeza controlada com dry run, escopo explícito e proteção da Bronze.
+5. `[ ]` Testar cenários de recuperação:
+    - reconstrução de Silver e Gold a partir da Bronze;
+    - perda do catálogo DuckDB;
+    - reinicialização dos serviços;
+    - restauração dos volumes ou objetos;
+    - replay de uma execução específica.
+6. `[ ]` Criar `docs/operations.md` com setup, operação diária, backfill, recuperação e ações destrutivas.
+7. `[ ]` Criar troubleshooting para falhas HTTP, schema incompatível, MinIO indisponível, Spark sem recursos, DAG quebrada e refresh DuckDB malsucedido.
+8. `[ ]` Fazer revisão final de segurança, licença dos dados e conteúdo versionado.
+9. `[ ]` Atualizar README, arquitetura, contratos, dicionário e changelog para refletir o estado implementado.
+10. `[ ]` Criar uma release versionada e, somente após a estabilização, um dashboard opcional.
+
+**Gate de saída:** o projeto atende aos critérios de sucesso, pode ser reproduzido a partir de um clone limpo, sobrevive aos testes de falha e recuperação e possui documentação operacional suficiente para execução sem conhecimento implícito.
 
 ## 18. Critérios de sucesso
 
